@@ -7,41 +7,57 @@ import {
   Search,
   RefreshCw,
 } from "lucide-react";
+import { fetchScanHistory } from "../api";
 
 function History() {
   const [history, setHistory] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const fetchHistory = async () => {
+  const applyHistory = (data) => {
+    setHistory(data.history);
+    setSummary(data.summary);
+    setError("");
+  };
+
+  const showHistoryError = (err) => {
+    console.error(err);
+    setError(
+      "Unable to load scan history. Check the backend connection and try again."
+    );
+  };
+
+  const retryHistory = async () => {
     setLoading(true);
     setError("");
-
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/history/"
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch history");
-      }
-
-      const data = await response.json();
-      setHistory(data.history || []);
+      applyHistory(await fetchScanHistory());
     } catch (err) {
-      console.error(err);
-
-      setError(
-        "Unable to load scan history. Make sure the FastAPI server is running on port 8000."
-      );
+      showHistoryError(err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchHistory();
+    let active = true;
+
+    fetchScanHistory()
+      .then((data) => {
+        if (active) applyHistory(data);
+      })
+      .catch((err) => {
+        if (active) showHistoryError(err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredHistory = useMemo(() => {
@@ -52,7 +68,8 @@ function History() {
     }
 
     return history.filter((item) =>
-      item.url.toLowerCase().includes(query)
+      item.url.toLowerCase().includes(query) ||
+      (item.analyzer_type || "URL Scanner").toLowerCase().includes(query)
     );
   }, [history, search]);
 
@@ -75,7 +92,7 @@ function History() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-5">
           <button
@@ -108,9 +125,13 @@ function History() {
           </h2>
 
           <p className="mt-2 text-slate-400">
-            Review websites and security scans analyzed through
-            ThreatLens AI.
+            Review saved results from each supported ThreatLens AI analyzer.
           </p>
+          {summary && (
+            <p className="mt-2 text-xs text-slate-500">
+              Showing the latest {history.length} of {summary.total} saved analyses.
+            </p>
+          )}
         </div>
 
         <div className="mb-6 flex flex-col gap-3 sm:flex-row">
@@ -124,13 +145,13 @@ function History() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search scanned URLs..."
+              placeholder="Search analyzers or targets..."
               className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-3 pl-11 pr-4 text-sm text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/40"
             />
           </div>
 
           <button
-            onClick={fetchHistory}
+            onClick={retryHistory}
             className="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-5 py-3 text-sm text-slate-300 transition hover:bg-white/[0.06]"
           >
             <RefreshCw size={16} />
@@ -140,9 +161,9 @@ function History() {
 
         <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
           <div className="grid grid-cols-[1fr_auto_auto] gap-6 border-b border-white/10 px-6 py-4 text-xs font-medium uppercase tracking-wider text-slate-500">
-            <span>Website</span>
-            <span>Status</span>
-            <span>Score</span>
+            <span>Analyzer / Target</span>
+            <span>Result</span>
+            <span>Risk</span>
           </div>
 
           {loading ? (
@@ -172,7 +193,7 @@ function History() {
               </p>
 
               <button
-                onClick={fetchHistory}
+                onClick={retryHistory}
                 className="mt-6 rounded-xl bg-cyan-400 px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-cyan-300"
               >
                 Try Again
@@ -190,13 +211,13 @@ function History() {
               <h3 className="text-lg font-semibold">
                 {search
                   ? "No matching scans"
-                  : "No scan history yet"}
+                  : "No saved analyses yet"}
               </h3>
 
               <p className="mt-2 max-w-md text-sm leading-6 text-slate-500">
                 {search
                   ? "Try searching with a different URL."
-                  : "Once you analyze a URL, its security result and threat score will appear here."}
+                  : "Saved results from URL, website, email, message, and link analyses will appear here."}
               </p>
 
               {!search && (
@@ -224,7 +245,7 @@ function History() {
                     </p>
 
                     <p className="mt-1 text-xs text-slate-600">
-                      {formatDate(item.scanned_at)}
+                      {item.analyzer_type || "URL Scanner"} · {formatDate(item.scanned_at)}
                     </p>
                   </div>
 
@@ -271,13 +292,13 @@ function History() {
           <StatusInfo
             icon={<ShieldCheck size={19} />}
             title="Safe"
-            text="Websites classified as low-risk will appear with a safe status."
+            text="Analyses with low-risk results are listed as low risk."
           />
 
           <StatusInfo
             icon={<AlertTriangle size={19} />}
             title="Threat Detected"
-            text="Suspicious or malicious results will be highlighted for review."
+            text="Medium- and high-risk results are highlighted for review."
           />
         </div>
       </main>

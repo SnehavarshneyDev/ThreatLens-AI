@@ -302,11 +302,7 @@ def generate_reasons(url: str, features: dict):
 # Scan URL
 # -----------------------------------
 
-@router.post("/scan", response_model=ScanResponse)
-def scan_url(request: ScanRequest):
-
-    url = str(request.url)
-
+def analyze_url(url: str) -> ScanResponse:
     # Extract features
     feature_dict = extract_features(url)
 
@@ -359,3 +355,8 @@ def scan_url(request: ScanRequest):
         verdict=verdict,
         reasons=reasons,
     )
+
+
+@router.post("/scan", response_model=ScanResponse)
+def scan_url(request: ScanRequest):
+    return analyze_url(str(request.url))

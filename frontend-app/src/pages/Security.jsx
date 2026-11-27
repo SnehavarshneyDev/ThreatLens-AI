@@ -9,7 +9,7 @@ import {
 
 function Security() {
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-6 py-5">
           <button

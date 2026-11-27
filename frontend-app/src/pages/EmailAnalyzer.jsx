@@ -6,12 +6,15 @@ import {
   AlertTriangle,
   Loader2,
 } from "lucide-react";
+import apiBaseUrl, { saveAnalysisHistory } from "../api";
+import EmbeddedUrlFindings from "../components/EmbeddedUrlFindings";
 
 function EmailAnalyzer() {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const analyzeEmail = async () => {
     if (!subject.trim() && !body.trim()) {
@@ -20,10 +23,11 @@ function EmailAnalyzer() {
 
     setLoading(true);
     setResult(null);
+    setHistoryError("");
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/email/analyze",
+        `${apiBaseUrl}/api/email/analyze`,
         {
           method: "POST",
           headers: {
@@ -43,7 +47,17 @@ function EmailAnalyzer() {
       }
 
       setResult(data);
-    } catch (error) {
+      try {
+        await saveAnalysisHistory({
+          analyzerType: "Email Analyzer",
+          target: "Email content",
+          result: data,
+        });
+      } catch (historyError) {
+        console.error("Failed to save email analysis history:", historyError);
+        setHistoryError("Analysis completed, but this result could not be saved to Scan History.");
+      }
+    } catch {
       setResult({
         error:
           "Unable to connect to ThreatLens AI backend. Please make sure the backend server is running.",
@@ -66,7 +80,7 @@ function EmailAnalyzer() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <div className="mx-auto max-w-6xl px-6 py-8 lg:px-10">
         {/* Header */}
         <div className="mb-8 flex items-center justify-between">
@@ -250,6 +264,8 @@ function EmailAnalyzer() {
                   </div>
                 </div>
 
+                <EmbeddedUrlFindings result={result} />
+
                 {/* Reasons */}
                 <div className="mt-5">
                   <p className="text-sm font-medium text-slate-300">
@@ -275,6 +291,12 @@ function EmailAnalyzer() {
                   </div>
                 </div>
               </div>
+            )}
+
+            {historyError && (
+              <p role="status" className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-200">
+                {historyError}
+              </p>
             )}
           </div>
         )}

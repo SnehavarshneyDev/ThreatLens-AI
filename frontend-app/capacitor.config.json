@@ -1,0 +1,13 @@
+{
+  "appId": "com.threatlens.ai",
+  "appName": "ThreatLens AI",
+  "webDir": "dist",
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

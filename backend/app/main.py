@@ -7,6 +7,7 @@ from app.email_analyzer import router as email_analyzer_router
 from app.scam_analyzer import router as scam_analyzer_router
 from app.link_analyzer import router as link_analyzer_router
 from app.history import router as history_router
+from app.auth import router as auth_router
 
 app = FastAPI(
     title="ThreatLens AI",
@@ -16,7 +17,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", "https://localhost"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -29,6 +30,7 @@ app.include_router(email_analyzer_router)
 app.include_router(scam_analyzer_router)
 app.include_router(link_analyzer_router)
 app.include_router(history_router)
+app.include_router(auth_router)
 
 @app.get("/")
 def root():

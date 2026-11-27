@@ -6,21 +6,25 @@ import {
   AlertTriangle,
   ScanLine,
 } from "lucide-react";
+import apiBaseUrl, { saveAnalysisHistory } from "../api";
+import EmbeddedUrlFindings from "../components/EmbeddedUrlFindings";
 
 function ScamAnalyzer() {
   const [message, setMessage] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const analyzeMessage = async () => {
     if (!message.trim()) return;
 
     setLoading(true);
     setResult(null);
+    setHistoryError("");
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/scam/analyze",
+        `${apiBaseUrl}/api/scam/analyze`,
         {
           method: "POST",
           headers: {
@@ -38,17 +42,24 @@ function ScamAnalyzer() {
 
       const data = await response.json();
       setResult(data);
+      try {
+        await saveAnalysisHistory({
+          analyzerType: "Scam Detector",
+          target: "Message content",
+          result: data,
+        });
+      } catch (historyError) {
+        console.error("Failed to save scam analysis history:", historyError);
+        setHistoryError("Analysis completed, but this result could not be saved to Scan History.");
+      }
     } catch (error) {
       console.error(error);
 
       setResult({
-        verdict: "Analysis Failed",
-        risk_score: 0,
-        risk_level: "Unavailable",
-        reasons: [
-          "Unable to connect to ThreatLens AI backend.",
-          "Make sure the FastAPI server is running on port 8000.",
-        ],
+        error:
+          error instanceof TypeError
+            ? "Unable to connect to ThreatLens AI backend. Make sure the FastAPI server is running on port 8000."
+            : error.message || "Scam analysis failed.",
       });
     } finally {
       setLoading(false);
@@ -68,7 +79,7 @@ function ScamAnalyzer() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       {/* Header */}
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center px-6 py-5">
@@ -132,7 +143,7 @@ function ScamAnalyzer() {
         </section>
 
         {/* Result */}
-        {result && (
+        {result && !result.error && (
           <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6 md:p-8">
             <div className="mb-7 flex items-center gap-3">
               {result.risk_score >= 70 ? (
@@ -199,6 +210,8 @@ function ScamAnalyzer() {
               </div>
             </div>
 
+            <EmbeddedUrlFindings result={result} accent="violet" />
+
             {/* Reasons */}
             <div className="mt-6">
               <h3 className="text-sm font-semibold">
@@ -218,6 +231,29 @@ function ScamAnalyzer() {
               </div>
             </div>
           </section>
+        )}
+
+        {result?.error && (
+          <section
+            role="alert"
+            className="mt-8 rounded-2xl border border-red-400/20 bg-red-400/5 p-6"
+          >
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 text-red-400" size={20} />
+              <div>
+                <h2 className="font-semibold">Analysis Unavailable</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-400">
+                  {result.error}
+                </p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {historyError && (
+          <p role="status" className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-200">
+            {historyError}
+          </p>
         )}
       </main>
     </div>

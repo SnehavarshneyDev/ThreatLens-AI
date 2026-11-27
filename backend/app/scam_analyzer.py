@@ -1,7 +1,7 @@
-import re
-
 from fastapi import APIRouter
 from pydantic import BaseModel
+
+from app.url_analysis import analyze_embedded_urls
 
 
 router = APIRouter(
@@ -46,6 +46,7 @@ SCAM_KEYWORDS = [
 
 def analyze_scam_message(message: str):
     text = message.lower()
+    url_analysis = analyze_embedded_urls(message)
 
     risk_score = 0
     reasons = []
@@ -57,7 +58,7 @@ def analyze_scam_message(message: str):
     ]
 
     if matched_keywords:
-        points = min(len(matched_keywords) * 6, 42)
+        points = min(len(matched_keywords) * 8, 42)
         risk_score += points
 
         reasons.append(
@@ -65,16 +66,22 @@ def analyze_scam_message(message: str):
             f"{', '.join(matched_keywords[:6])}"
         )
 
-    url_matches = re.findall(
-        r"https?://[^\s]+",
-        text
-    )
-
-    if url_matches:
-        risk_score += min(len(url_matches) * 15, 30)
+    url_count = len(url_analysis["findings"]) + url_analysis["omitted"]
+    if url_count:
+        risk_score += min(url_count * 15, 30)
 
         reasons.append(
             "Message contains one or more external links"
+        )
+
+    highest_url_risk = url_analysis["highest_risk"]
+    if highest_url_risk:
+        # Use the stronger signal without counting the same link indicators twice.
+        risk_score = max(risk_score, highest_url_risk["risk_score"])
+        reasons.append(
+            "Highest embedded URL score from the URL Scanner: "
+            f"{highest_url_risk['risk_score']}/100 "
+            f"({highest_url_risk['risk_level']})."
         )
 
     if "http://" in text:
@@ -154,6 +161,9 @@ def analyze_scam_message(message: str):
         "risk_level": risk_level,
         "verdict": verdict,
         "reasons": reasons,
+        "url_findings": url_analysis["findings"],
+        "urls_omitted": url_analysis["omitted"],
+        "urls_skipped": url_analysis["skipped"],
     }
 
 
@@ -162,6 +172,5 @@ def analyze_scam(request: ScamAnalyzeRequest):
     result = analyze_scam_message(request.message)
 
     return {
-        "message": request.message,
         **result,
     }

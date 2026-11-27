@@ -6,21 +6,24 @@ import {
   AlertTriangle,
   ScanLine,
 } from "lucide-react";
+import apiBaseUrl, { saveAnalysisHistory } from "../api";
 
 function LinkAnalyzer() {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const analyzeLink = async () => {
     if (!url.trim()) return;
 
     setLoading(true);
     setResult(null);
+    setHistoryError("");
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/link/analyze",
+        `${apiBaseUrl}/api/link/analyze`,
         {
           method: "POST",
           headers: {
@@ -32,23 +35,35 @@ function LinkAnalyzer() {
         }
       );
 
+      const data = await response.json();
+
       if (!response.ok) {
-        throw new Error("Failed to analyze link");
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((item) => item.msg).join(", ")
+          : data.detail;
+
+        throw new Error(detail || `Analysis failed (HTTP ${response.status}).`);
       }
 
-      const data = await response.json();
       setResult(data);
+      try {
+        await saveAnalysisHistory({
+          analyzerType: "Link Analyzer",
+          target: data.url || url.trim(),
+          result: data,
+        });
+      } catch (historyError) {
+        console.error("Failed to save link analysis history:", historyError);
+        setHistoryError("Analysis completed, but this result could not be saved to Scan History.");
+      }
     } catch (error) {
       console.error(error);
 
       setResult({
-        verdict: "Analysis Failed",
-        risk_score: 0,
-        risk_level: "Unavailable",
-        reasons: [
-          "Unable to connect to ThreatLens AI backend.",
-          "Make sure the FastAPI server is running on port 8000.",
-        ],
+        error:
+          error instanceof TypeError
+            ? "Unable to connect to ThreatLens AI backend. Make sure the FastAPI server is running on port 8000."
+            : error.message || "Link analysis failed.",
       });
     } finally {
       setLoading(false);
@@ -68,7 +83,7 @@ function LinkAnalyzer() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center px-6 py-5">
           <button
@@ -81,7 +96,7 @@ function LinkAnalyzer() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-5xl px-6 py-12">
+      <main className="mx-auto max-w-5xl px-6 py-12 pb-32">
         <div className="mb-10">
           <div className="mb-3 flex items-center gap-2 text-sm font-medium text-cyan-400">
             <Link2 size={18} />
@@ -138,7 +153,7 @@ function LinkAnalyzer() {
           </div>
         </section>
 
-        {result && (
+        {result && !result.error && (
           <section className="mt-8 rounded-2xl border border-white/10 bg-white/[0.03] p-6 md:p-8">
             <div className="mb-7 flex items-center gap-3">
               {result.risk_score >= 70 ? (
@@ -225,6 +240,26 @@ function LinkAnalyzer() {
                     {reason}
                   </div>
                 ))}
+              </div>
+            </div>
+          </section>
+        )}
+
+        {historyError && (
+          <p role="status" className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-200">
+            {historyError}
+          </p>
+        )}
+
+        {result?.error && (
+          <section className="mt-8 rounded-2xl border border-red-400/20 bg-red-400/5 p-6">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="mt-0.5 text-red-400" size={20} />
+              <div>
+                <h2 className="font-semibold">Analysis Failed</h2>
+                <p className="mt-2 text-sm leading-6 text-slate-400">
+                  {result.error}
+                </p>
               </div>
             </div>
           </section>

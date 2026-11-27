@@ -9,62 +9,60 @@ import {
   Link2,
   Globe2,
 } from "lucide-react";
+import { fetchScanHistory } from "../api";
 
 function Dashboard() {
   const [history, setHistory] = useState([]);
+  const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const fetchHistory = async () => {
+  const applyHistory = (data) => {
+    setHistory(data.history);
+    setSummary(data.summary);
+    setError("");
+  };
+
+  const showHistoryError = (error) => {
+    console.error("Dashboard history error:", error);
+    setError("Unable to load scan activity. Check the backend connection and try again.");
+  };
+
+  const retryHistory = async () => {
     setLoading(true);
-
     try {
-      const response = await fetch(
-        "http://127.0.0.1:8000/api/history/"
-      );
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch history");
-      }
-
-      const data = await response.json();
-
-      setHistory(data.history || []);
+      applyHistory(await fetchScanHistory());
     } catch (error) {
-      console.error("Dashboard history error:", error);
-      setHistory([]);
+      showHistoryError(error);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    fetchHistory();
+    let active = true;
+
+    fetchScanHistory()
+      .then((data) => {
+        if (active) applyHistory(data);
+      })
+      .catch((error) => {
+        if (active) showHistoryError(error);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const totalScans = history.length;
-
-  const safeScans = history.filter(
-    (item) => item.risk_level === "Low Risk"
-  ).length;
-
-  const threats = history.filter(
-    (item) =>
-      item.risk_level === "High Risk" ||
-      item.risk_level === "Medium Risk"
-  ).length;
-
-  const securityScore =
-    totalScans > 0
-      ? Math.round(
-          history.reduce(
-            (sum, item) => sum + (100 - item.risk_score),
-            0
-          ) / totalScans
-        )
-      : null;
+  const totalScans = summary?.total ?? 0;
+  const elevatedRisk = (summary?.medium_risk ?? 0) + (summary?.high_risk ?? 0);
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       {/* Top Bar */}
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5">
@@ -77,9 +75,9 @@ function Dashboard() {
             </p>
           </div>
 
-          <div className="flex items-center gap-3 rounded-full border border-emerald-400/20 bg-emerald-400/5 px-4 py-2 text-sm text-emerald-300">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            System Secure
+          <div className="flex items-center gap-3 rounded-full border border-cyan-400/20 bg-cyan-400/5 px-4 py-2 text-sm text-cyan-300">
+            <Activity size={15} />
+            Saved scan activity
           </div>
         </div>
       </header>
@@ -103,39 +101,47 @@ function Dashboard() {
 
         {/* Stats */}
         <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-4">
-         <StatCard
-  icon={<ScanLine size={21} />}
-  label="Total Scans"
-  value={loading ? "..." : totalScans}
-  description="URLs analyzed"
-/>
+          <StatCard
+            icon={<ScanLine size={21} />}
+            label="Total Analyses"
+            value={loading ? "..." : error ? "Unavailable" : totalScans}
+            description="Saved across all analyzers"
+          />
 
-<StatCard
-  icon={<ShieldCheck size={21} />}
-  label="Safe"
-  value={loading ? "..." : safeScans}
-  description="Low-risk scans"
-/>
+          <StatCard
+            icon={<ShieldCheck size={21} />}
+            label="Low Risk"
+            value={loading ? "..." : error ? "Unavailable" : summary.low_risk}
+            description="Saved low-risk results"
+          />
 
-<StatCard
-  icon={<AlertTriangle size={21} />}
-  label="Threats"
-  value={loading ? "..." : threats}
-  description="Suspicious results"
-/>
+          <StatCard
+            icon={<AlertTriangle size={21} />}
+            label="Elevated Risk"
+            value={loading ? "..." : error ? "Unavailable" : elevatedRisk}
+            description={
+              loading
+                ? "Loading saved results"
+                : error
+                ? "Unavailable"
+                : `${summary.high_risk} high · ${summary.medium_risk} medium`
+            }
+          />
 
-<StatCard
-  icon={<Activity size={21} />}
-  label="Security Score"
-  value={
-    loading
-      ? "..."
-      : securityScore !== null
-      ? `${securityScore}/100`
-      : "—"
-  }
-  description="Based on scan activity"
-/>
+          <StatCard
+            icon={<Activity size={21} />}
+            label="Average Risk"
+            value={
+              loading
+                ? "..."
+                : error
+                ? "Unavailable"
+                : summary.average_risk_score === null
+                ? "—"
+                : `${summary.average_risk_score}/100`
+            }
+            description="Across saved results; lower is less risk"
+          />
         </div>
 
         {/* Scanner CTA */}
@@ -288,6 +294,18 @@ function Dashboard() {
     <div className="flex items-center justify-center px-6 py-14">
       <Activity size={22} className="animate-pulse text-cyan-400" />
     </div>
+  ) : error ? (
+    <div role="alert" className="flex flex-col items-center px-6 py-12 text-center">
+      <AlertTriangle size={24} className="text-red-400" />
+      <h4 className="mt-3 font-medium">Scan activity unavailable</h4>
+      <p className="mt-2 text-sm text-slate-500">{error}</p>
+      <button
+        onClick={retryHistory}
+        className="mt-5 rounded-xl bg-cyan-400 px-5 py-2.5 text-sm font-semibold text-slate-950"
+      >
+        Try Again
+      </button>
+    </div>
   ) : history.length === 0 ? (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
       <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03]">
@@ -297,7 +315,7 @@ function Dashboard() {
       <h4 className="font-medium">No scans yet</h4>
 
       <p className="mt-2 text-sm text-slate-500">
-        Your scan activity will appear here.
+        Results from your supported analyzers will appear here.
       </p>
     </div>
   ) : (
@@ -313,7 +331,7 @@ function Dashboard() {
             </p>
 
             <p className="mt-1 text-xs text-slate-600">
-              {new Date(item.scanned_at).toLocaleString()}
+              {item.analyzer_type || "URL Scanner"} · {new Date(item.scanned_at).toLocaleString()}
             </p>
           </div>
 

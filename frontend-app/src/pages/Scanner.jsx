@@ -5,21 +5,24 @@ import {
   ShieldCheck,
   AlertTriangle,
 } from "lucide-react";
+import apiBaseUrl, { saveAnalysisHistory } from "../api";
 
 function Scanner() {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const analyzeUrl = async () => {
     if (!url.trim()) return;
 
     setLoading(true);
     setResult(null);
+    setHistoryError("");
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/scan",
+        `${apiBaseUrl}/api/scan`,
         {
           method: "POST",
           headers: {
@@ -31,43 +34,36 @@ function Scanner() {
         }
       );
 
-      if (!response.ok) {
-        throw new Error("Failed to analyze URL");
-      }
-
       const data = await response.json();
+
+      if (!response.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((item) => item.msg).join(", ")
+          : data.detail;
+
+        throw new Error(detail || `Analysis failed (HTTP ${response.status}).`);
+      }
 
       setResult(data);
 
-      // Save successful scan to history
       try {
-        await fetch(
-          "http://127.0.0.1:8000/api/history/add",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              url: data.url || url.trim(),
-              verdict: data.verdict,
-              risk_score: data.risk_score,
-              risk_level: data.risk_level,
-            }),
-          }
-        );
+        await saveAnalysisHistory({
+          analyzerType: "URL Scanner",
+          target: data.url || url.trim(),
+          result: data,
+        });
       } catch (historyError) {
-        console.error(
-          "Failed to save scan history:",
-          historyError
-        );
+        console.error("Failed to save scan history:", historyError);
+        setHistoryError("Analysis completed, but this result could not be saved to Scan History.");
       }
     } catch (error) {
       console.error(error);
 
       setResult({
         error:
-          "Unable to connect to ThreatLens AI backend. Make sure the FastAPI server is running on port 8000.",
+          error instanceof TypeError
+            ? "Unable to connect to ThreatLens AI backend. Make sure the FastAPI server is running on port 8000."
+            : error.message || "URL analysis failed.",
       });
     } finally {
       setLoading(false);
@@ -75,7 +71,7 @@ function Scanner() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center px-6 py-5">
           <button
@@ -229,6 +225,12 @@ function Scanner() {
               )}
             </div>
           </section>
+        )}
+
+        {historyError && (
+          <p role="status" className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-200">
+            {historyError}
+          </p>
         )}
 
         {result?.error && (

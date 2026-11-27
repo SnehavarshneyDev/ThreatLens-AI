@@ -9,21 +9,24 @@ import {
   Lock,
   GitBranch,
 } from "lucide-react";
+import apiBaseUrl, { saveAnalysisHistory } from "../api";
 
 function WebsiteAnalyzer() {
   const [url, setUrl] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
 
   const analyzeWebsite = async () => {
     if (!url.trim()) return;
 
     setLoading(true);
     setResult(null);
+    setHistoryError("");
 
     try {
       const response = await fetch(
-        "http://127.0.0.1:8000/api/website/analyze",
+        `${apiBaseUrl}/api/website/analyze`,
         {
           method: "POST",
           headers: {
@@ -41,6 +44,16 @@ function WebsiteAnalyzer() {
 
       const data = await response.json();
       setResult(data);
+      try {
+        await saveAnalysisHistory({
+          analyzerType: "Website Analyzer",
+          target: data.url || url.trim(),
+          result: data.url_scan,
+        });
+      } catch (historyError) {
+        console.error("Failed to save website analysis history:", historyError);
+        setHistoryError("Analysis completed, but this result could not be saved to Scan History.");
+      }
     } catch (error) {
       console.error(error);
 
@@ -54,7 +67,7 @@ function WebsiteAnalyzer() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05070d] text-white">
+    <div className="min-h-full bg-[#05070d] text-white">
       <header className="border-b border-white/10 bg-[#080b12]/80">
         <div className="mx-auto flex max-w-6xl items-center px-6 py-5">
           <button
@@ -147,8 +160,8 @@ function WebsiteAnalyzer() {
 
                   <h2 className="mt-1 text-2xl font-semibold">
                     {result.https
-                      ? "Secure Connection Detected"
-                      : "Connection Requires Attention"}
+                      ? "HTTPS is enabled"
+                      : "HTTPS is not enabled"}
                   </h2>
                 </div>
               </div>
@@ -287,6 +300,47 @@ function WebsiteAnalyzer() {
           </section>
         )}
 
+        {result?.url_scan && (
+          <section className="mt-8 rounded-2xl border border-cyan-400/15 bg-cyan-400/[0.025] p-6 md:p-8">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold tracking-[0.2em] text-cyan-300">
+                  URL SCANNER CROSS-CHECK
+                </p>
+                <h2 className="mt-2 text-xl font-semibold">
+                  {result.url_scan.verdict}
+                </h2>
+                <p className="mt-1 text-sm text-slate-400">
+                  {result.url_scan.risk_level} · {result.url_scan.risk_score}/100
+                </p>
+              </div>
+              <span className={`text-3xl font-semibold ${
+                result.url_scan.risk_score >= 70
+                  ? "text-red-400"
+                  : result.url_scan.risk_score >= 40
+                  ? "text-amber-400"
+                  : "text-emerald-400"
+              }`}>
+                {result.url_scan.risk_score}/100
+              </span>
+            </div>
+            <ul className="mt-4 space-y-2">
+              {result.url_scan.reasons.map((reason, index) => (
+                <li
+                  key={`${reason}-${index}`}
+                  className="rounded-lg border border-white/[0.07] bg-black/10 p-3 text-sm text-slate-300"
+                >
+                  {reason}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 text-xs leading-5 text-slate-500">
+              This model checks URL structure; HTTPS and security headers do not
+              prove a site is trustworthy, and this is not a live reputation lookup.
+            </p>
+          </section>
+        )}
+
         {result?.error && (
           <section className="mt-8 rounded-2xl border border-red-400/20 bg-red-400/5 p-6">
             <div className="flex items-start gap-3">
@@ -296,9 +350,7 @@ function WebsiteAnalyzer() {
               />
 
               <div>
-                <h2 className="font-semibold">
-                  Analysis Failed
-                </h2>
+                <h2 className="font-semibold">Website connection check unavailable</h2>
 
                 <p className="mt-2 text-sm leading-6 text-slate-400">
                   {result.error}
@@ -306,6 +358,12 @@ function WebsiteAnalyzer() {
               </div>
             </div>
           </section>
+        )}
+
+        {historyError && (
+          <p role="status" className="mt-4 rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-sm text-amber-200">
+            {historyError}
+          </p>
         )}
       </main>
     </div>

@@ -17,14 +17,45 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  min-height: 100%;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  min-height: 100dvh;
   background: #05070d;
+}
+
+#root {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app-page-viewport {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app-sidebar-scroll {
+  -webkit-overflow-scrolling: touch;
+}
+
+.app-layout-shell {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+@media (min-width: 48rem) {
+  .app-sidebar-scroll {
+    min-height: 100vh;
+    min-height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+  }
 }
 
 button,
