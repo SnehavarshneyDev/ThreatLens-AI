@@ -13,3 +13,4 @@ frontend-app/dist/
 # OS
 .DS_Store
 Thumbs.db
+.idea/
