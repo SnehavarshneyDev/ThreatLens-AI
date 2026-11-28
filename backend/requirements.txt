@@ -37,3 +37,7 @@ websockets==17.1
 PyJWT
 
 pwdlib[argon2]
+
+pwdlib[argon2]
+
+PyJWT
